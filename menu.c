@@ -1657,13 +1657,16 @@ int cMenuScheduleItem::Compare(const cListObject &ListObject) const
 
 // Indexed by eTimerMatch: VDR's characters for active and inactive
 // timers, then the icons for active timers (single byte, UTF-8), then
-// those for inactive ones (UTF-8 only).
-static const char *TimerMatchChars[15] =
+// those for inactive ones (single byte, UTF-8). The icons follow
+// epgsearch's menus: an inactive timer that covers the event shows
+// the lower half clock, one that covers part of it nothing.
+static const char *TimerMatchChars[18] =
 {
   " ", "t", "T", " ", "i", "I",
   ICON_BLANK, ICON_CLOCK_UH, ICON_CLOCK,
   ICON_BLANK_UTF8, ICON_CLOCK_UH_UTF8, ICON_CLOCK_UTF8,
-  ICON_BLANK_UTF8, ICON_CLOCK_UH_OFF_UTF8, ICON_CLOCK_OFF_UTF8
+  ICON_BLANK, ICON_BLANK, ICON_CLOCK_LH,
+  ICON_BLANK_UTF8, ICON_BLANK_UTF8, ICON_CLOCK_LH_UTF8
 };
 
 bool cMenuScheduleItem::Update(const cTimers *Timers, bool Force)
@@ -1682,10 +1685,8 @@ bool cMenuScheduleItem::Update(const cTimers *Timers, bool Force)
      const char *t;
      if (!Setup.WarEagleIcons)
         t = TimerMatchChars[timerMatch + (timerActive ? 0 : 3)];
-     else if (IsLangUtf8())
-        t = TimerMatchChars[timerMatch + (timerActive ? 9 : 12)];
-     else // the inactive-timer icons have no single-byte position
-        t = TimerMatchChars[timerMatch + (timerActive || timerMatch == tmNone ? 6 : 3)];
+     else
+        t = TimerMatchChars[timerMatch + (timerActive ? 6 : 12) + (IsLangUtf8() ? 3 : 0)];
      const char *v = event->Vps() && (event->Vps() - event->StartTime()) ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_VPS_UTF8 : ICON_VPS : "V" : " ";
      const char *r = event->SeenWithin(30) && event->IsRunning() ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_RUNNING_UTF8 : ICON_RUNNING : "*" : " ";
      const char *csn = channel ? channel->ShortName(true) : NULL;
