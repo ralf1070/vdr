@@ -64,10 +64,6 @@
 #define ICON_VPS_UTF8          "\uE013"
 #define ICON_CLOCK_UH_UTF8     "\uE014"
 #define ICON_CLOCK_LH_UTF8     "\uE015"
-// Inactive timers: the clocks above struck through. Not in the original
-// VDRSymbols font; added by font/vdrsymbols feature/inactive-timer-icons.
-#define ICON_CLOCK_OFF_UTF8    "\uE01D"
-#define ICON_CLOCK_UH_OFF_UTF8 "\uE01E"
 
 // Iconpatch-Variablen - Ende
 
