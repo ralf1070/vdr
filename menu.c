@@ -8,6 +8,7 @@
  */
 
 #include "menu.h"
+#include "iconpatch.h"
 #include <ctype.h>
 #include <limits.h>
 #include <math.h>
@@ -332,6 +333,14 @@ void cMenuChannelItem::Set(void)
      const char *R = !channel->Vpid() && (*channel->Apids() || *channel->Dpids()) ? "R" : "";
      if (sortMode == csmProvider)
         buffer = cString::sprintf("%d\t%s%s\t%s - %s", channel->Number(), X, R, channel->Provider(), channel->Name());
+     else if (Setup.WarEagleIcons) {
+        if (channel->Vpid() == 1 || channel->Vpid() == 0)
+           buffer = cString::sprintf("%d\t%s %-30s", channel->Number(), IsLangUtf8() ? ICON_RADIO_UTF8 : ICON_RADIO, channel->Name());
+        else if (channel->Ca() == 0)
+           buffer = cString::sprintf("%d\t%s %-30s", channel->Number(), IsLangUtf8() ? ICON_TV_UTF8 : ICON_TV, channel->Name());
+        else
+           buffer = cString::sprintf("%d\t%s %-30s", channel->Number(), IsLangUtf8() ? ICON_TV_CRYPTED_UTF8 : ICON_TV_CRYPTED, channel->Name());
+        }
      else
         buffer = cString::sprintf("%d\t%s%s\t%s", channel->Number(), X, R, channel->Name());
      }
@@ -1308,8 +1317,8 @@ void cMenuTimerItem::Set(void)
            File = timer->File();
         }
      }
-  SetText(cString::sprintf("%c\t%d\t%s%s%s\t%02d:%02d\t%02d:%02d\t%s%s%s%s",
-                    !(timer->HasFlags(tfActive)) ? ' ' : timer->FirstDay() ? '!' : timer->Recording() ? '#' : '>',
+  SetText(cString::sprintf("%s\t%d\t%s%s%s\t%02d:%02d\t%02d:%02d\t%s%s%s%s",
+                    !(timer->HasFlags(tfActive)) ? " " : timer->FirstDay() ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_ARROW_UTF8 : ICON_ARROW : "!" : timer->Recording() ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_REC_UTF8 : ICON_REC : "#" : Setup.WarEagleIcons ? IsLangUtf8() ? ICON_CLOCK_UTF8 : ICON_CLOCK : ">",
                     timer->Channel()->Number(),
                     *name,
                     *name && **name ? " " : "",
@@ -1646,7 +1655,16 @@ int cMenuScheduleItem::Compare(const cListObject &ListObject) const
   return r;
 }
 
-static const char *TimerMatchChars = " tT iI";
+// Indexed by eTimerMatch: VDR's characters for active and inactive
+// timers, then the icons for active timers (single byte, UTF-8), then
+// those for inactive ones (UTF-8 only).
+static const char *TimerMatchChars[15] =
+{
+  " ", "t", "T", " ", "i", "I",
+  ICON_BLANK, ICON_CLOCK_UH, ICON_CLOCK,
+  ICON_BLANK_UTF8, ICON_CLOCK_UH_UTF8, ICON_CLOCK_UTF8,
+  ICON_BLANK_UTF8, ICON_CLOCK_UH_OFF_UTF8, ICON_CLOCK_OFF_UTF8
+};
 
 bool cMenuScheduleItem::Update(const cTimers *Timers, bool Force)
 {
@@ -1661,17 +1679,23 @@ bool cMenuScheduleItem::Update(const cTimers *Timers, bool Force)
   timerActive = timer && timer->HasFlags(tfActive);
   if (Force || timerMatch != OldTimerMatch || timerActive != OldTimerActive) {
      cString buffer;
-     char t = TimerMatchChars[timerMatch + (timerActive ? 0 : 3)];
-     char v = event->Vps() && (event->Vps() - event->StartTime()) ? 'V' : ' ';
-     char r = event->SeenWithin(30) && event->IsRunning() ? '*' : ' ';
+     const char *t;
+     if (!Setup.WarEagleIcons)
+        t = TimerMatchChars[timerMatch + (timerActive ? 0 : 3)];
+     else if (IsLangUtf8())
+        t = TimerMatchChars[timerMatch + (timerActive ? 9 : 12)];
+     else // the inactive-timer icons have no single-byte position
+        t = TimerMatchChars[timerMatch + (timerActive || timerMatch == tmNone ? 6 : 3)];
+     const char *v = event->Vps() && (event->Vps() - event->StartTime()) ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_VPS_UTF8 : ICON_VPS : "V" : " ";
+     const char *r = event->SeenWithin(30) && event->IsRunning() ? Setup.WarEagleIcons ? IsLangUtf8() ? ICON_RUNNING_UTF8 : ICON_RUNNING : "*" : " ";
      const char *csn = channel ? channel->ShortName(true) : NULL;
      cString eds = event->GetDateString();
      if (channel && withDate)
-        buffer = cString::sprintf("%d\t%.*s\t%.*s\t%s\t%c%c%c\t%s", channel->Number(), Utf8SymChars(csn, 999), csn, Utf8SymChars(eds, 6), *eds, *event->GetTimeString(), t, v, r, event->Title());
+        buffer = cString::sprintf("%d\t%.*s\t%.*s\t%s\t%s%s%s\t%s", channel->Number(), Utf8SymChars(csn, 999), csn, Utf8SymChars(eds, 6), *eds, *event->GetTimeString(), t, v, r, event->Title());
      else if (channel)
-        buffer = cString::sprintf("%d\t%.*s\t%s\t%c%c%c\t%s", channel->Number(), Utf8SymChars(csn, 999), csn, *event->GetTimeString(), t, v, r, event->Title());
+        buffer = cString::sprintf("%d\t%.*s\t%s\t%s%s%s\t%s", channel->Number(), Utf8SymChars(csn, 999), csn, *event->GetTimeString(), t, v, r, event->Title());
      else
-        buffer = cString::sprintf("%.*s\t%s\t%c%c%c\t%s", Utf8SymChars(eds, 6), *eds, *event->GetTimeString(), t, v, r, event->Title());
+        buffer = cString::sprintf("%.*s\t%s\t%s%s%s\t%s", Utf8SymChars(eds, 6), *eds, *event->GetTimeString(), t, v, r, event->Title());
      SetText(buffer);
      return true;
      }
@@ -3100,6 +3124,28 @@ public:
   virtual void SetMenuItem(cSkinDisplayMenu *DisplayMenu, int Index, bool Current, bool Selectable) override;
   };
 
+// The recording's title as the menu shows it: cRecording::Title() with
+// its "new" marker replaced by the WarEagle icon. Done here rather than
+// in Title(), which SVDRP (LSTR) and the replay display use as well.
+static cString RecordingMenuTitle(const cRecording *Recording, int Level)
+{
+  const char *Title = Recording->Title('\t', true, Level);
+  if (!Setup.WarEagleIcons || *Title == '\t' || !Recording->IsNew())
+     return Title;
+  // "dd.mm.yy\thh:mm\tH:MM*...\tname": the marker follows the length.
+  const char *p = strchr(Title, '\t');
+  if (p)
+     p = strchr(p + 1, '\t');
+  if (!p)
+     return Title;
+  p++;
+  while (isdigit(*p) || *p == ':')
+        p++;
+  if (*p != '*')
+     return Title;
+  return cString::sprintf("%.*s%s%s", int(p - Title), Title, IsLangUtf8() ? ICON_NEW_UTF8 : ICON_NEW, p + 1);
+}
+
 cMenuRecordingItem::cMenuRecordingItem(const cRecording *Recording, int Level)
 {
   recording = Recording;
@@ -3107,7 +3153,7 @@ cMenuRecordingItem::cMenuRecordingItem(const cRecording *Recording, int Level)
   name = NULL;
   totalEntries = newEntries = 0;
   usage = ruNone;
-  SetText(Recording->Title('\t', true, Level));
+  SetText(RecordingMenuTitle(Recording, Level));
   if (*Text() == '\t') // this is a folder
      name = strdup(Text() + 2); // 'Text() + 2' to skip the two '\t'
   else { // this is an actual recording
@@ -3132,7 +3178,7 @@ void cMenuRecordingItem::IncrementCounter(bool New)
 
 void cMenuRecordingItem::Update(cSkinDisplayMenu *DisplayMenu, int Index, bool Current)
 {
-  SetText(recording->Title('\t', true, level));
+  SetText(RecordingMenuTitle(recording, level));
   SetMenuItem(DisplayMenu, Index, Current, Selectable());
 }
 
@@ -3794,6 +3840,7 @@ void cMenuSetupOSD::Set(void)
   Add(new cMenuEditStraItem(tr("Setup.OSD$Skin"),                   &skinIndex, numSkins, skinDescriptions));
   if (themes.NumThemes())
   Add(new cMenuEditStraItem(tr("Setup.OSD$Theme"),                  &themeIndex, themes.NumThemes(), themes.Descriptions()));
+  Add(new cMenuEditBoolItem(tr("Setup.OSD$WarEagle icons"),         &data.WarEagleIcons));
   Add(new cMenuEditPrcItem( tr("Setup.OSD$Left (%)"),               &data.OSDLeftP, 0.0, 0.5));
   Add(new cMenuEditPrcItem( tr("Setup.OSD$Top (%)"),                &data.OSDTopP, 0.0, 0.5));
   Add(new cMenuEditPrcItem( tr("Setup.OSD$Width (%)"),              &data.OSDWidthP, 0.5, 1.0));
