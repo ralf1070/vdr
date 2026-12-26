@@ -309,6 +309,7 @@ public:
   int SVDRPPeering;
   char SVDRPHostName[HOST_NAME_MAX];
   char SVDRPDefaultHost[HOST_NAME_MAX];
+  int SVDRPCutOnDefaultHost;
   int ZapTimeout;
   int ChannelEntryTimeout;
   int RcRepeatDelay;

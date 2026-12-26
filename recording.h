@@ -377,6 +377,9 @@ public:
        ///< or FileNameDst in the list. An attempt to add a file name twice will
        ///< result in an error.
        ///< Returns true if the operation was successfully added to the list.
+       ///< If "Cut on SVDRP default host" is set in the setup, a cut is not added
+       ///< to the list, but started on the SVDRP default host instead. In that
+       ///< case the return value tells whether that VDR has accepted the job.
   void Del(const char *FileName);
        ///< Deletes the given FileName from the list of operations.
        ///< If an action is already in progress, it will be terminated.

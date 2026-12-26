@@ -44,6 +44,14 @@ bool ExecSVDRPCommand(const char *ServerName, const char *Command, cStringList *
      ///< the command is actually executed.
 void BroadcastSVDRPCommand(const char *Command);
      ///< Sends the given SVDRP Command string to all remote VDRs.
+bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id);
+     ///< Gets the id under which the remote VDR identified by ServerName lists
+     ///< the recording with the given (local) FileName, and stores it in Id.
+     ///< Both VDRs need to see the same recordings in their video directories
+     ///< (e.g. through a network file system), but these directories don't need
+     ///< to be at the same location. A recording is identified by its name and
+     ///< by its path relative to the video directory.
+     ///< Returns true if the recording was found on the remote VDR.
 inline int SVDRPCode(const char *s) { return s ? atoi(s) : 0; }
      ///< Returns the value of the three digit reply code of the given
      ///< SVDRP response string.

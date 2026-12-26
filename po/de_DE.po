@@ -1451,6 +1451,9 @@ msgstr "SVDRP-Maschinenname"
 msgid "Setup.Miscellaneous$SVDRP default host"
 msgstr "SVDRP-Standardmaschine"
 
+msgid "Setup.Miscellaneous$Cut on SVDRP default host"
+msgstr "Auf SVDRP-Standardmaschine schneiden"
+
 msgid "Setup.Miscellaneous$Zap timeout (s)"
 msgstr "Mindestzeit für vorherigen Kanal (s)"
 

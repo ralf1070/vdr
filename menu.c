@@ -4542,6 +4542,7 @@ void cMenuSetupMisc::Set(void)
         }
      else
         Add(new cMenuEditStrItem(Indent(2, tr("Setup.Miscellaneous$SVDRP default host")), data.SVDRPDefaultHost, sizeof(data.SVDRPHostName)));
+     Add(new cMenuEditBoolItem(Indent(2, tr("Setup.Miscellaneous$Cut on SVDRP default host")), &data.SVDRPCutOnDefaultHost));
      }
   Add(new cMenuEditIntItem( tr("Setup.Miscellaneous$Zap timeout (s)"),            &data.ZapTimeout));
   Add(new cMenuEditIntItem( tr("Setup.Miscellaneous$Channel entry timeout (ms)"), &data.ChannelEntryTimeout, 0));

@@ -348,6 +348,7 @@ public:
   void SetFetchFlag(int Flag);
   bool HasFetchFlag(int Flag);
   bool GetRemoteTimers(cStringList &Response);
+  bool GetRecordingId(const char *Name, const char *Path, int &Id);
   };
 
 static cPoller SVDRPClientPoller;
@@ -531,6 +532,38 @@ bool cSVDRPClient::GetRemoteTimers(cStringList &Response)
   return false;
 }
 
+bool cSVDRPClient::GetRecordingId(const char *Name, const char *Path, int &Id)
+{
+  cStringList Response;
+  if (Execute("LSTR", &Response)) {
+     for (int i = 0; i < Response.Size(); i++) {
+         const char *s = Response[i];
+         if (SVDRPCode(s) != 250)
+            break;
+         s = SVDRPValue(s);
+         // skip id, date, time and length to get to the name:
+         const char *p = s;
+         for (int f = 0; p && f < 4; f++) {
+             if ((p = strchr(p, ' ')) != NULL)
+                p++;
+             }
+         if (p && strcmp(p, Name) == 0) {
+            int RemoteId = atoi(s);
+            cStringList PathResponse;
+            if (Execute(cString::sprintf("LSTR %d path", RemoteId), &PathResponse) && PathResponse.Size() == 1 && SVDRPCode(PathResponse[0]) == 250) {
+               const char *RemotePath = SVDRPValue(PathResponse[0]);
+               int l = strlen(RemotePath) - strlen(Path);
+               if (l > 0 && RemotePath[l - 1] == '/' && strcmp(RemotePath + l, Path) == 0) {
+                  Id = RemoteId;
+                  return true;
+                  }
+               }
+            }
+         }
+     }
+  return false;
+}
+
 // --- cSVDRPServerParams ----------------------------------------------------
 
 class cSVDRPServerParams {
@@ -619,6 +652,7 @@ public:
   bool Execute(const char *ServerName, const char *Command, cStringList *Response = NULL);
   bool GetServerNames(cStringList *ServerNames);
   bool TriggerFetchingTimers(const char *ServerName);
+  bool GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id);
   };
 
 static cSVDRPClientHandler *SVDRPClientHandler = NULL;
@@ -781,6 +815,14 @@ bool cSVDRPClientHandler::TriggerFetchingTimers(const char *ServerName)
      Client->SetFetchFlag(sffTimers);
      return true;
      }
+  return false;
+}
+
+bool cSVDRPClientHandler::GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id)
+{
+  cMutexLock MutexLock(&mutex);
+  if (cSVDRPClient *Client = GetClientForServer(ServerName))
+     return Client->GetRecordingId(Name, Path, Id);
   return false;
 }
 
@@ -2915,4 +2957,17 @@ void BroadcastSVDRPCommand(const char *Command)
             ExecSVDRPCommand(ServerNames[i], Command);
         }
      }
+}
+
+bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id)
+{
+  const char *VideoDirectory = cVideoDirectory::Name();
+  int l = strlen(VideoDirectory);
+  if (strncmp(FileName, VideoDirectory, l) == 0 && FileName[l] == '/') {
+     cRecording Recording(FileName);
+     cMutexLock MutexLock(&SVDRPHandlerMutex);
+     if (SVDRPClientHandler)
+        return SVDRPClientHandler->GetRecordingId(ServerName, Recording.Name(), FileName + l + 1, Id);
+     }
+  return false;
 }

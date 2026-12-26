@@ -1280,6 +1280,14 @@ VDR version 2.6.6 added '/' to this list.
   SVDRP default host     The name of the VDR to be used by default when creating a
                          new timer.
 
+  Cut on SVDRP default host = no
+                         If set to "yes", cutting a recording (with the '2' key
+                         during replay, in the "Edit recording" menu or with the
+                         SVDRP command EDIT) doesn't start the cutting process on
+                         this VDR, but on the "SVDRP default host". Both VDRs
+                         need to see the same recordings in their video
+                         directories, e.g. through a network file system.
+
   Zap timeout = 3        The time (in seconds) until a channel counts as "previous"
                          for switching with '0'
 

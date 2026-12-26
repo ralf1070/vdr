@@ -2318,9 +2318,36 @@ cRecordingsHandlerEntry *cRecordingsHandler::Get(const char *FileName)
   return NULL;
 }
 
+static bool CutOnSVDRPDefaultHost(const char *FileName)
+{
+  cStringList ServerNames;
+  if (!GetSVDRPServerNames(&ServerNames) || ServerNames.Find(Setup.SVDRPDefaultHost) < 0) {
+     esyslog("ERROR: no connection to %s to cut '%s'", Setup.SVDRPDefaultHost, FileName);
+     return false;
+     }
+  int Id;
+  if (GetSVDRPRecordingId(Setup.SVDRPDefaultHost, FileName, Id)) {
+     cStringList Response;
+     if (ExecSVDRPCommand(Setup.SVDRPDefaultHost, cString::sprintf("EDIT %d", Id), &Response) && Response.Size() > 0) {
+        if (SVDRPCode(Response[0]) == 250) {
+           isyslog("editing '%s' on %s", FileName, Setup.SVDRPDefaultHost);
+           return true;
+           }
+        esyslog("ERROR: %s: %s", Setup.SVDRPDefaultHost, Response[0]);
+        }
+     else
+        esyslog("ERROR: can't send EDIT to %s", Setup.SVDRPDefaultHost);
+     }
+  else
+     esyslog("ERROR: recording '%s' not found on %s", FileName, Setup.SVDRPDefaultHost);
+  return false;
+}
+
 bool cRecordingsHandler::Add(int Usage, const char *FileNameSrc, const char *FileNameDst)
 {
   dsyslog("recordings handler add %d '%s' '%s'", Usage, FileNameSrc, FileNameDst);
+  if (Usage == ruCut && FileNameSrc && *FileNameSrc && Setup.SVDRPPeering && *Setup.SVDRPDefaultHost && Setup.SVDRPCutOnDefaultHost)
+     return CutOnSVDRPDefaultHost(FileNameSrc);
   cMutexLock MutexLock(&mutex);
   if (Usage == ruCut || Usage == ruMove || Usage == ruCopy) {
      if (FileNameSrc && *FileNameSrc) {
