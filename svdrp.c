@@ -334,7 +334,9 @@ private:
   cFile file;
   int fetchFlags;
   bool connected;
+  cStringList recordings;
   bool Send(const char *Command);
+  bool FindRecordingId(const char *Name, const char *Path, int &Id);
 public:
   cSVDRPClient(const char *Address, int Port, const char *ServerName, int Timeout);
   ~cSVDRPClient();
@@ -532,36 +534,41 @@ bool cSVDRPClient::GetRemoteTimers(cStringList &Response)
   return false;
 }
 
-bool cSVDRPClient::GetRecordingId(const char *Name, const char *Path, int &Id)
+bool cSVDRPClient::FindRecordingId(const char *Name, const char *Path, int &Id)
 {
-  cStringList Response;
-  if (Execute("LSTR", &Response)) {
-     for (int i = 0; i < Response.Size(); i++) {
-         const char *s = Response[i];
-         if (SVDRPCode(s) != 250)
-            break;
-         s = SVDRPValue(s);
-         // skip id, date, time and length to get to the name:
-         const char *p = s;
-         for (int f = 0; p && f < 4; f++) {
-             if ((p = strchr(p, ' ')) != NULL)
-                p++;
-             }
-         if (p && strcmp(p, Name) == 0) {
-            int RemoteId = atoi(s);
-            cStringList PathResponse;
-            if (Execute(cString::sprintf("LSTR %d path", RemoteId), &PathResponse) && PathResponse.Size() == 1 && SVDRPCode(PathResponse[0]) == 250) {
-               const char *RemotePath = SVDRPValue(PathResponse[0]);
-               int l = strlen(RemotePath) - strlen(Path);
-               if (l > 0 && RemotePath[l - 1] == '/' && strcmp(RemotePath + l, Path) == 0) {
-                  Id = RemoteId;
-                  return true;
-                  }
+  for (int i = 0; i < recordings.Size(); i++) {
+      const char *s = recordings[i];
+      if (SVDRPCode(s) != 250)
+         break;
+      s = SVDRPValue(s);
+      // skip id, date, time and length to get to the name:
+      const char *p = s;
+      for (int f = 0; p && f < 4; f++) {
+          if ((p = strchr(p, ' ')) != NULL)
+             p++;
+          }
+      if (p && strcmp(p, Name) == 0) {
+         int RemoteId = atoi(s);
+         cStringList Response;
+         if (Execute(cString::sprintf("LSTR %d path", RemoteId), &Response) && Response.Size() == 1 && SVDRPCode(Response[0]) == 250) {
+            const char *RemotePath = SVDRPValue(Response[0]);
+            int l = strlen(RemotePath) - strlen(Path);
+            if (l > 0 && RemotePath[l - 1] == '/' && strcmp(RemotePath + l, Path) == 0) {
+               Id = RemoteId;
+               return true;
                }
             }
          }
-     }
+      }
   return false;
+}
+
+bool cSVDRPClient::GetRecordingId(const char *Name, const char *Path, int &Id)
+{
+  if (FindRecordingId(Name, Path, Id))
+     return true;
+  dsyslog("SVDRP %s > %s fetching recordings", Setup.SVDRPHostName, serverIpAddress.Connection());
+  return Execute("LSTR", &recordings) && FindRecordingId(Name, Path, Id);
 }
 
 // --- cSVDRPServerParams ----------------------------------------------------

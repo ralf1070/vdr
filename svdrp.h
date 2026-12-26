@@ -51,6 +51,8 @@ bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id);
      ///< (e.g. through a network file system), but these directories don't need
      ///< to be at the same location. A recording is identified by its name and
      ///< by its path relative to the video directory.
+     ///< The list of the remote VDR's recordings is kept as long as the connection
+     ///< exists, and is fetched again if the recording can't be found in it.
      ///< Returns true if the recording was found on the remote VDR.
 inline int SVDRPCode(const char *s) { return s ? atoi(s) : 0; }
      ///< Returns the value of the three digit reply code of the given
