@@ -3126,14 +3126,15 @@ public:
   };
 
 // The recording's title as the menu shows it: cRecording::Title() with
-// its "new" marker replaced by the WarEagle icon. Done here rather than
-// in Title(), which SVDRP (LSTR) and the replay display use as well.
+// its "new" and "being cut" markers replaced by the WarEagle icons. Done
+// here rather than in Title(), which SVDRP (LSTR) and the replay display
+// use as well.
 static cString RecordingMenuTitle(const cRecording *Recording, int Level)
 {
   const char *Title = Recording->Title('\t', true, Level);
-  if (!Setup.WarEagleIcons || *Title == '\t' || !Recording->IsNew())
+  if (!Setup.WarEagleIcons || *Title == '\t')
      return Title;
-  // "dd.mm.yy\thh:mm\tH:MM*...\tname": the marker follows the length.
+  // "dd.mm.yy\thh:mm\tH:MM*!%&\tname": the markers follow the length.
   const char *p = strchr(Title, '\t');
   if (p)
      p = strchr(p + 1, '\t');
@@ -3142,9 +3143,19 @@ static cString RecordingMenuTitle(const cRecording *Recording, int Level)
   p++;
   while (isdigit(*p) || *p == ':')
         p++;
-  if (*p != '*')
+  const char *e = strchr(p, '\t');
+  if (!e || e == p)
      return Title;
-  return cString::sprintf("%.*s%s%s", int(p - Title), Title, IsLangUtf8() ? ICON_NEW_UTF8 : ICON_NEW, p + 1);
+  cString Markers("");
+  for (const char *m = p; m < e; m++) {
+      if (*m == '*')
+         Markers = cString::sprintf("%s%s", *Markers, IsLangUtf8() ? ICON_NEW_UTF8 : ICON_NEW);
+      else if (*m == '%')
+         Markers = cString::sprintf("%s%s", *Markers, IsLangUtf8() ? ICON_CUTTING_UTF8 : ICON_CUTTING);
+      else
+         Markers = cString::sprintf("%s%c", *Markers, *m);
+      }
+  return cString::sprintf("%.*s%s%s", int(p - Title), Title, *Markers, e);
 }
 
 cMenuRecordingItem::cMenuRecordingItem(const cRecording *Recording, int Level)
