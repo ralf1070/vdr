@@ -890,8 +890,9 @@ when the cutting process starts, and is deleted when it ends.
 Other VDRs that share the same video directory read this file when they scan
 the video directory, and show the recording as being cut. If they are connected
 through SVDRP, the cutting VDR sends them \fBPOLL\fR \fIname\fR \fBRECORDINGS\fR
-when it starts or cancels cutting, upon which they check this file in all
-recordings without scanning the whole video directory.
+when it starts, finishes or cancels cutting, upon which they check this file in
+all recordings without scanning the whole video directory. This also works while
+a menu is open, when the file \fI.update\fR is not checked.
 .SS EPG DATA
 The file \fIepg.data\fR contains the EPG data in an easily parsable format.
 The first character of each line defines what kind of data this line contains.

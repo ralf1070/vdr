@@ -317,7 +317,8 @@ public:
        ///< Triggers a check of all recordings for whether they are being cut by
        ///< a different VDR (see cRecording::CheckRemoteCut()), which will run as a
        ///< separate thread. This is less expensive than a full Update() and is done
-       ///< when a remote VDR announces that it has started or canceled cutting.
+       ///< when a remote VDR announces that it has started, finished or canceled
+       ///< cutting.
   void ResetResume(const char *ResumeFileName = NULL);
   void ClearSortNames(void);
   const cRecording *GetById(int Id) const;

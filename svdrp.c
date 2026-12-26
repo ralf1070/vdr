@@ -1071,8 +1071,9 @@ const char *HelpPages[] = {
   "    remote machine with the given name about its timers and update its list\n"
   "    of timers accordingly.\n"
   "    With 'recordings' the remote machine informs the receiving VDR that it\n"
-  "    has started or canceled cutting a recording in the video directory they\n"
-  "    share. The receiving VDR shall check its recordings for being cut.\n",
+  "    has started, finished or canceled cutting a recording in the video\n"
+  "    directory they share. The receiving VDR shall check its recordings for\n"
+  "    being cut.\n",
   "PRIM [ <number> ]\n"
   "    Make the device with the given number the primary device.\n"
   "    Without option it returns the currently active primary device in the same\n"

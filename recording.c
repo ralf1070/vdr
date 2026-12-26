@@ -2335,6 +2335,7 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
      delete cutter;
      cutter = NULL;
      SetCuttingIndicator(FileNameSrc(), false);
+     PollSVDRPRecordings();
      }
   else if (copier) {
      if (copier->Active())
