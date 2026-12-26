@@ -2782,7 +2782,7 @@ void cMenuRecordingEdit::SetHelpKeys(void)
   buttonDeleteMarks = NULL;
   actionCancel = NULL;
   doCut = NULL;
-  if ((recordingIsInUse & ruDst) == 0) {
+  if ((recordingIsInUse & (ruDst | ruRemote)) == 0) {
      if ((recordingIsInUse & ruCut) != 0)
         buttonAction = actionCancel = ((recordingIsInUse & ruPending) != 0) ? tr("Button$Cancel cutting") : tr("Button$Stop cutting");
      else if ((recordingIsInUse & ruMove) != 0)
@@ -3453,6 +3453,10 @@ eOSState cMenuRecordings::Delete(void)
      return osContinue;
   cMenuRecordingItem *ri = (cMenuRecordingItem *)Get(Current());
   if (ri && !ri->IsDirectory()) {
+     if ((ri->Usage() & ruRemote) != 0) {
+        Skins.Message(mtError, tr("Editing process already active!"));
+        return osContinue;
+        }
      if (Interface->Confirm(tr("Delete recording?"))) {
         if (TimerStillRecording(ri->Recording()->FileName()))
            return osContinue;

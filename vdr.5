@@ -883,6 +883,12 @@ Timer ids are of the form
 
 where \fBid\fR is the timer's numerical id on the VDR with the name \fBhostname\fR.
 This file is created when the timer starts recording, and is deleted when it ends.
+.SS CUTTING INDICATOR
+The file \fI.cutting\fR (if present in a recording directory) contains
+the name of the VDR that is currently cutting this recording. It is created
+when the cutting process starts, and is deleted when it ends.
+Other VDRs that share the same video directory read this file when they scan
+the video directory, and show the recording as being cut.
 .SS EPG DATA
 The file \fIepg.data\fR contains the EPG data in an easily parsable format.
 The first character of each line defines what kind of data this line contains.
