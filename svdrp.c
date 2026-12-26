@@ -334,7 +334,9 @@ private:
   cFile file;
   int fetchFlags;
   bool connected;
+  cStringList recordings;
   bool Send(const char *Command);
+  bool FindRecordingId(const char *Name, const char *Path, int &Id);
 public:
   cSVDRPClient(const char *Address, int Port, const char *ServerName, int Timeout);
   ~cSVDRPClient();
@@ -348,6 +350,7 @@ public:
   void SetFetchFlag(int Flag);
   bool HasFetchFlag(int Flag);
   bool GetRemoteTimers(cStringList &Response);
+  bool GetRecordingId(const char *Name, const char *Path, int &Id);
   };
 
 static cPoller SVDRPClientPoller;
@@ -531,6 +534,43 @@ bool cSVDRPClient::GetRemoteTimers(cStringList &Response)
   return false;
 }
 
+bool cSVDRPClient::FindRecordingId(const char *Name, const char *Path, int &Id)
+{
+  for (int i = 0; i < recordings.Size(); i++) {
+      const char *s = recordings[i];
+      if (SVDRPCode(s) != 250)
+         break;
+      s = SVDRPValue(s);
+      // skip id, date, time and length to get to the name:
+      const char *p = s;
+      for (int f = 0; p && f < 4; f++) {
+          if ((p = strchr(p, ' ')) != NULL)
+             p++;
+          }
+      if (p && strcmp(p, Name) == 0) {
+         int RemoteId = atoi(s);
+         cStringList Response;
+         if (Execute(cString::sprintf("LSTR %d path", RemoteId), &Response) && Response.Size() == 1 && SVDRPCode(Response[0]) == 250) {
+            const char *RemotePath = SVDRPValue(Response[0]);
+            int l = strlen(RemotePath) - strlen(Path);
+            if (l > 0 && RemotePath[l - 1] == '/' && strcmp(RemotePath + l, Path) == 0) {
+               Id = RemoteId;
+               return true;
+               }
+            }
+         }
+      }
+  return false;
+}
+
+bool cSVDRPClient::GetRecordingId(const char *Name, const char *Path, int &Id)
+{
+  if (FindRecordingId(Name, Path, Id))
+     return true;
+  dsyslog("SVDRP %s > %s fetching recordings", Setup.SVDRPHostName, serverIpAddress.Connection());
+  return Execute("LSTR", &recordings) && FindRecordingId(Name, Path, Id);
+}
+
 // --- cSVDRPServerParams ----------------------------------------------------
 
 class cSVDRPServerParams {
@@ -605,6 +645,7 @@ private:
   int tcpPort;
   cSocket udpSocket;
   cVector<cSVDRPClient *> clientConnections;
+  bool pollRecordings;
   void SendDiscover(void);
   void HandleClientConnection(void);
   void ProcessConnections(void);
@@ -619,6 +660,8 @@ public:
   bool Execute(const char *ServerName, const char *Command, cStringList *Response = NULL);
   bool GetServerNames(cStringList *ServerNames);
   bool TriggerFetchingTimers(const char *ServerName);
+  void TriggerPollingRecordings(void);
+  bool GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id);
   };
 
 static cSVDRPClientHandler *SVDRPClientHandler = NULL;
@@ -628,6 +671,7 @@ cSVDRPClientHandler::cSVDRPClientHandler(int TcpPort, int UdpPort)
 ,udpSocket(UdpPort, false)
 {
   tcpPort = TcpPort;
+  pollRecordings = false;
 }
 
 cSVDRPClientHandler::~cSVDRPClientHandler()
@@ -661,6 +705,11 @@ void cSVDRPClientHandler::ProcessConnections(void)
      }
   else if (StateKeySVDRPRemoteTimersPoll.TimedOut())
      return; // try again next time
+  cString PollRecordingsCmd;
+  if (pollRecordings) {
+     PollRecordingsCmd = cString::sprintf("POLL %s RECORDINGS", Setup.SVDRPHostName);
+     pollRecordings = false;
+     }
   for (int i = 0; i < clientConnections.Size(); i++) {
       cSVDRPClient *Client = clientConnections[i];
       if (Client->Process()) {
@@ -682,6 +731,10 @@ void cSVDRPClientHandler::ProcessConnections(void)
          if (*PollTimersCmd) {
             if (!Client->Execute(PollTimersCmd))
                esyslog("ERROR: can't send '%s' to '%s'", *PollTimersCmd, Client->ServerName());
+            }
+         if (*PollRecordingsCmd) {
+            if (!Client->Execute(PollRecordingsCmd))
+               esyslog("ERROR: can't send '%s' to '%s'", *PollRecordingsCmd, Client->ServerName());
             }
          }
       else {
@@ -781,6 +834,20 @@ bool cSVDRPClientHandler::TriggerFetchingTimers(const char *ServerName)
      Client->SetFetchFlag(sffTimers);
      return true;
      }
+  return false;
+}
+
+void cSVDRPClientHandler::TriggerPollingRecordings(void)
+{
+  cMutexLock MutexLock(&mutex);
+  pollRecordings = true;
+}
+
+bool cSVDRPClientHandler::GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id)
+{
+  cMutexLock MutexLock(&mutex);
+  if (cSVDRPClient *Client = GetClientForServer(ServerName))
+     return Client->GetRecordingId(Name, Path, Id);
   return false;
 }
 
@@ -998,11 +1065,14 @@ const char *HelpPages[] = {
   "    If 'help' is followed by a command, the detailed help for that command is\n"
   "    given. The keyword 'main' initiates a call to the main menu function of the\n"
   "    given plugin.\n",
-  "POLL <name> timers\n"
+  "POLL <name> timers | recordings\n"
   "    Used by peer-to-peer connections between VDRs to inform other machines\n"
   "    about changes to timers. The receiving VDR shall use LSTT to query the\n"
   "    remote machine with the given name about its timers and update its list\n"
-  "    of timers accordingly.\n",
+  "    of timers accordingly.\n"
+  "    With 'recordings' the remote machine informs the receiving VDR that it\n"
+  "    has started or canceled cutting a recording in the video directory they\n"
+  "    share. The receiving VDR shall check its recordings for being cut.\n",
   "PRIM [ <number> ]\n"
   "    Make the device with the given number the primary device.\n"
   "    Without option it returns the currently active primary device in the same\n"
@@ -2477,6 +2547,10 @@ void cSVDRPServer::CmdPOLL(const char *Option)
               Reply(250, "OK"); // must send reply before calling TriggerFetchingTimers() to avoid a deadlock if two clients send each other POLL commands at the same time
               SVDRPClientHandler->TriggerFetchingTimers(RemoteName);
               }
+           else if (strcasecmp(ListName, "recordings") == 0) {
+              Reply(250, "OK");
+              cRecordings::CheckRemoteCuts();
+              }
            else
               Reply(501, "Unknown list name: \"%s\"", ListName);
            }
@@ -2915,4 +2989,24 @@ void BroadcastSVDRPCommand(const char *Command)
             ExecSVDRPCommand(ServerNames[i], Command);
         }
      }
+}
+
+bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id)
+{
+  const char *VideoDirectory = cVideoDirectory::Name();
+  int l = strlen(VideoDirectory);
+  if (strncmp(FileName, VideoDirectory, l) == 0 && FileName[l] == '/') {
+     cRecording Recording(FileName);
+     cMutexLock MutexLock(&SVDRPHandlerMutex);
+     if (SVDRPClientHandler)
+        return SVDRPClientHandler->GetRecordingId(ServerName, Recording.Name(), FileName + l + 1, Id);
+     }
+  return false;
+}
+
+void PollSVDRPRecordings(void)
+{
+  cMutexLock MutexLock(&SVDRPHandlerMutex);
+  if (SVDRPClientHandler)
+     SVDRPClientHandler->TriggerPollingRecordings();
 }

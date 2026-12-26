@@ -39,6 +39,7 @@ enum eRecordingUsage {
   ruDst      = 0x0040, // the recording is the destination of a cut, move or copy process
   //
   ruPending  = 0x0080, // the recording is pending a cut, move or copy process
+  ruRemote   = 0x0100, // the operation is done by a different VDR
   ruCanceled = 0x8000, // the operation has been canceled, waiting for cleanup
   };
 
@@ -146,6 +147,7 @@ private:
   int instanceId;
   bool isPesRecording;
   mutable int isOnVideoDirectoryFileSystem; // -1 = unknown, 0 = no, 1 = yes
+  bool remoteCut;
   cRecordingInfo *info;
   cRecording(const cRecording&); // can't copy cRecording
   cRecording &operator=(const cRecording &); // can't assign cRecording
@@ -266,6 +268,14 @@ public:
        ///< return value can be used like a boolean value.
        ///< A recording may be in use for several reasons (like being recorded and replayed,
        ///< as in time-shift).
+       ///< A recording that is being cut by a different VDR, which shares the video
+       ///< directory with this one, returns ruCut, ruSrc and ruRemote.
+  bool CheckRemoteCut(void);
+       ///< Checks whether this recording is currently being cut by a different VDR,
+       ///< as indicated by the file ".cutting" in the recording's directory.
+       ///< This is done when the video directory is scanned, so that IsInUse()
+       ///< doesn't need to access the file system.
+       ///< Returns true if the result differs from that of the previous check.
   };
 
 class cVideoDirectoryScannerThread;
@@ -303,6 +313,11 @@ public:
        ///< instances of VDR that access the same video directory can be triggered
        ///< to update their recordings list.
   static bool NeedsUpdate(void);
+  static void CheckRemoteCuts(void);
+       ///< Triggers a check of all recordings for whether they are being cut by
+       ///< a different VDR (see cRecording::CheckRemoteCut()), which will run as a
+       ///< separate thread. This is less expensive than a full Update() and is done
+       ///< when a remote VDR announces that it has started or canceled cutting.
   void ResetResume(const char *ResumeFileName = NULL);
   void ClearSortNames(void);
   const cRecording *GetById(int Id) const;
@@ -375,8 +390,12 @@ public:
        ///< is only applicable for ruMove and ruCopy.
        ///< At any given time there can be only one operation for any FileNameSrc
        ///< or FileNameDst in the list. An attempt to add a file name twice will
-       ///< result in an error.
+       ///< result in an error. So will an attempt to cut a recording that is
+       ///< already being cut by a different VDR.
        ///< Returns true if the operation was successfully added to the list.
+       ///< If "Cut on SVDRP default host" is set in the setup, a cut is not added
+       ///< to the list, but started on the SVDRP default host instead. In that
+       ///< case the return value tells whether that VDR has accepted the job.
   void Del(const char *FileName);
        ///< Deletes the given FileName from the list of operations.
        ///< If an action is already in progress, it will be terminated.

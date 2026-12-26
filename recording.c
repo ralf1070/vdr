@@ -57,6 +57,7 @@
 
 #define SORTMODEFILE      ".sort"
 #define TIMERRECFILE      ".timer"
+#define CUTTINGFILE       ".cutting"
 
 #define MINDISKSPACE 1024 // MB
 
@@ -939,6 +940,7 @@ cRecording::cRecording(cTimer *Timer, const cEvent *Event)
   instanceId = InstanceId;
   isPesRecording = false;
   isOnVideoDirectoryFileSystem = -1; // unknown
+  remoteCut = false;
   numFrames = -1;
   deleted = 0;
   // set up the actual name:
@@ -988,6 +990,7 @@ cRecording::cRecording(const char *FileName)
   instanceId = -1;
   isPesRecording = false;
   isOnVideoDirectoryFileSystem = -1; // unknown
+  remoteCut = false;
   numFrames = -1;
   deleted = 0;
   titleBuffer = NULL;
@@ -1535,6 +1538,8 @@ int cRecording::IsInUse(void) const
   if (cReplayControl::NowReplaying() && strcmp(cReplayControl::NowReplaying(), FileName()) == 0)
      Use |= ruReplay;
   Use |= RecordingsHandler.GetUsage(FileName());
+  if (remoteCut)
+     Use |= ruCut | ruSrc | ruRemote;
   return Use;
 }
 
@@ -1542,6 +1547,141 @@ static bool StillRecording(const char *Directory)
 {
   return access(AddDirectory(Directory, TIMERRECFILE), F_OK) == 0;
 }
+
+static void SetCuttingIndicator(const char *Directory, bool On)
+{
+  cString FileName = AddDirectory(Directory, CUTTINGFILE);
+  if (On) {
+     dsyslog("writing %s", *FileName);
+     if (FILE *f = fopen(FileName, "w")) {
+        fprintf(f, "%s\n", Setup.SVDRPHostName);
+        fclose(f);
+        }
+     else
+        LOG_ERROR_STR(*FileName);
+     }
+  else {
+     dsyslog("removing %s", *FileName);
+     unlink(FileName);
+     }
+}
+
+static cString GetCuttingIndicator(const char *Directory)
+{
+  cString FileName = AddDirectory(Directory, CUTTINGFILE);
+  const char *HostName = NULL;
+  if (FILE *f = fopen(FileName, "r")) {
+     char buf[HOST_NAME_MAX + 2]; // +2 for '\n' and '\0'
+     if (fgets(buf, sizeof(buf), f)) {
+        stripspace(buf);
+        HostName = buf;
+        }
+     fclose(f);
+     }
+  return HostName;
+}
+
+static void ClrCuttingIndicator(const char *Directory)
+{
+  cString HostName = GetCuttingIndicator(Directory);
+  if (*HostName && strcmp(HostName, Setup.SVDRPHostName) == 0 && !RecordingsHandler.GetUsage(Directory)) {
+     dsyslog("found stale cutting indicator in %s", Directory);
+     SetCuttingIndicator(Directory, false);
+     }
+}
+
+static bool RemoteCutIndicated(const char *Directory)
+{
+  cString HostName = GetCuttingIndicator(Directory);
+  return *HostName && strcmp(HostName, Setup.SVDRPHostName) != 0;
+}
+
+bool cRecording::CheckRemoteCut(void)
+{
+  bool RemoteCut = RemoteCutIndicated(FileName());
+  if (RemoteCut != remoteCut) {
+     remoteCut = RemoteCut;
+     return true;
+     }
+  return false;
+}
+
+// --- cRemoteCutCheckerThread -----------------------------------------------
+
+class cRemoteCutCheckerThread : public cThread {
+private:
+  cMutex mutex;
+  bool again;
+  bool checking;
+  void Check(void);
+protected:
+  virtual void Action(void) override;
+public:
+  cRemoteCutCheckerThread(void);
+  void Trigger(void);
+  };
+
+cRemoteCutCheckerThread::cRemoteCutCheckerThread(void)
+:cThread("remote cut checker", true)
+{
+  again = false;
+  checking = false;
+}
+
+void cRemoteCutCheckerThread::Trigger(void)
+{
+  cMutexLock MutexLock(&mutex);
+  again = true;
+  if (!checking) {
+     checking = true;
+     Start();
+     }
+}
+
+void cRemoteCutCheckerThread::Check(void)
+{
+  // Get the file names without keeping the list locked during file access:
+  cStringList FileNames;
+  cStringList RemoteCuts;
+  {
+    LOCK_RECORDINGS_READ;
+    for (const cRecording *Recording = Recordings->First(); Recording; Recording = Recordings->Next(Recording)) {
+        FileNames.Append(strdup(Recording->FileName()));
+        if ((Recording->IsInUse() & ruRemote) != 0)
+           RemoteCuts.Append(strdup(Recording->FileName()));
+        }
+  }
+  cStringList Changed;
+  for (int i = 0; i < FileNames.Size() && Running(); i++) {
+      if (RemoteCutIndicated(FileNames[i]) != (RemoteCuts.Find(FileNames[i]) >= 0))
+         Changed.Append(strdup(FileNames[i]));
+      }
+  if (Changed.Size()) {
+     LOCK_RECORDINGS_WRITE;
+     for (int i = 0; i < Changed.Size(); i++) {
+         if (cRecording *Recording = Recordings->GetByName(Changed[i]))
+            Recording->CheckRemoteCut();
+         }
+     }
+  dsyslog("checked %d recordings for remote cuts, %d changed", FileNames.Size(), Changed.Size());
+}
+
+void cRemoteCutCheckerThread::Action(void)
+{
+  for (;;) {
+      {
+        cMutexLock MutexLock(&mutex);
+        if (!again) {
+           checking = false;
+           break;
+           }
+        again = false;
+      }
+      Check();
+      }
+}
+
+static cRemoteCutCheckerThread RemoteCutCheckerThread;
 
 void cRecording::ResetResume(void) const
 {
@@ -1690,16 +1830,22 @@ void cVideoDirectoryScannerThread::ScanVideoDir(const char *DirName, int LinkLev
                        r->IsOnVideoDirectoryFileSystem(); // initializes the isOnVideoDirectoryFileSystem member
                        if (Recordings == deletedRecordings)
                           r->SetDeleted();
-                       if (initial)
+                       if (initial) {
                           ClrRecordingTimerId(r->FileName());
+                          ClrCuttingIndicator(r->FileName());
+                          }
+                       if (Recordings == recordings)
+                          r->CheckRemoteCut();
                        Recordings->Add(r);
                        count = recordings->Count();
                        }
                     else
                        delete r;
                     }
-                 else if (Recording)
+                 else if (Recording) {
                     Recording->ReadInfo();
+                    Recording->CheckRemoteCut();
+                    }
                  StateKey.Remove();
                  }
               else
@@ -1777,6 +1923,11 @@ bool cRecordings::NeedsUpdate(void)
   if (lastModified > time(NULL))
      return false; // somebody's clock isn't running correctly
   return lastUpdate < lastModified;
+}
+
+void cRecordings::CheckRemoteCuts(void)
+{
+  RemoteCutCheckerThread.Trigger();
 }
 
 void cRecordings::Update(bool Wait)
@@ -2183,6 +2334,7 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
      error = cutter->Error();
      delete cutter;
      cutter = NULL;
+     SetCuttingIndicator(FileNameSrc(), false);
      }
   else if (copier) {
      if (copier->Active())
@@ -2198,6 +2350,8 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
            cVideoDirectory::RemoveVideoFile(FileNameDst());
            Recordings->Del(Recording);
            }
+        SetCuttingIndicator(FileNameSrc(), true);
+        PollSVDRPRecordings();
         cutter = new cCutter(FileNameSrc());
         cutter->Start();
         Recordings->AddByName(FileNameDst(), false);
@@ -2236,6 +2390,8 @@ void cRecordingsHandlerEntry::Cleanup(cRecordings *Recordings)
         if (cutter) {
            delete cutter;
            cutter = NULL;
+           SetCuttingIndicator(fileNameSrc, false);
+           PollSVDRPRecordings();
            }
         if (cRecording *Recording = Recordings->GetByName(fileNameDst)) {
            cVideoDirectory::RemoveVideoFile(Recording->FileName());
@@ -2318,9 +2474,43 @@ cRecordingsHandlerEntry *cRecordingsHandler::Get(const char *FileName)
   return NULL;
 }
 
+static bool CutOnSVDRPDefaultHost(const char *FileName)
+{
+  cStringList ServerNames;
+  if (!GetSVDRPServerNames(&ServerNames) || ServerNames.Find(Setup.SVDRPDefaultHost) < 0) {
+     esyslog("ERROR: no connection to %s to cut '%s'", Setup.SVDRPDefaultHost, FileName);
+     return false;
+     }
+  int Id;
+  if (GetSVDRPRecordingId(Setup.SVDRPDefaultHost, FileName, Id)) {
+     cStringList Response;
+     if (ExecSVDRPCommand(Setup.SVDRPDefaultHost, cString::sprintf("EDIT %d", Id), &Response) && Response.Size() > 0) {
+        if (SVDRPCode(Response[0]) == 250) {
+           isyslog("editing '%s' on %s", FileName, Setup.SVDRPDefaultHost);
+           return true;
+           }
+        esyslog("ERROR: %s: %s", Setup.SVDRPDefaultHost, Response[0]);
+        }
+     else
+        esyslog("ERROR: can't send EDIT to %s", Setup.SVDRPDefaultHost);
+     }
+  else
+     esyslog("ERROR: recording '%s' not found on %s", FileName, Setup.SVDRPDefaultHost);
+  return false;
+}
+
 bool cRecordingsHandler::Add(int Usage, const char *FileNameSrc, const char *FileNameDst)
 {
   dsyslog("recordings handler add %d '%s' '%s'", Usage, FileNameSrc, FileNameDst);
+  if (Usage == ruCut && FileNameSrc && *FileNameSrc) {
+     cString HostName = GetCuttingIndicator(FileNameSrc);
+     if (*HostName && strcmp(HostName, Setup.SVDRPHostName) != 0) {
+        esyslog("ERROR: '%s' is being cut by %s", FileNameSrc, *HostName);
+        return false;
+        }
+     if (Setup.SVDRPPeering && *Setup.SVDRPDefaultHost && Setup.SVDRPCutOnDefaultHost)
+        return CutOnSVDRPDefaultHost(FileNameSrc);
+     }
   cMutexLock MutexLock(&mutex);
   if (Usage == ruCut || Usage == ruMove || Usage == ruCopy) {
      if (FileNameSrc && *FileNameSrc) {
