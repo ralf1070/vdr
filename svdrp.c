@@ -645,6 +645,7 @@ private:
   int tcpPort;
   cSocket udpSocket;
   cVector<cSVDRPClient *> clientConnections;
+  bool pollRecordings;
   void SendDiscover(void);
   void HandleClientConnection(void);
   void ProcessConnections(void);
@@ -659,6 +660,7 @@ public:
   bool Execute(const char *ServerName, const char *Command, cStringList *Response = NULL);
   bool GetServerNames(cStringList *ServerNames);
   bool TriggerFetchingTimers(const char *ServerName);
+  void TriggerPollingRecordings(void);
   bool GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id);
   };
 
@@ -669,6 +671,7 @@ cSVDRPClientHandler::cSVDRPClientHandler(int TcpPort, int UdpPort)
 ,udpSocket(UdpPort, false)
 {
   tcpPort = TcpPort;
+  pollRecordings = false;
 }
 
 cSVDRPClientHandler::~cSVDRPClientHandler()
@@ -702,6 +705,11 @@ void cSVDRPClientHandler::ProcessConnections(void)
      }
   else if (StateKeySVDRPRemoteTimersPoll.TimedOut())
      return; // try again next time
+  cString PollRecordingsCmd;
+  if (pollRecordings) {
+     PollRecordingsCmd = cString::sprintf("POLL %s RECORDINGS", Setup.SVDRPHostName);
+     pollRecordings = false;
+     }
   for (int i = 0; i < clientConnections.Size(); i++) {
       cSVDRPClient *Client = clientConnections[i];
       if (Client->Process()) {
@@ -723,6 +731,10 @@ void cSVDRPClientHandler::ProcessConnections(void)
          if (*PollTimersCmd) {
             if (!Client->Execute(PollTimersCmd))
                esyslog("ERROR: can't send '%s' to '%s'", *PollTimersCmd, Client->ServerName());
+            }
+         if (*PollRecordingsCmd) {
+            if (!Client->Execute(PollRecordingsCmd))
+               esyslog("ERROR: can't send '%s' to '%s'", *PollRecordingsCmd, Client->ServerName());
             }
          }
       else {
@@ -823,6 +835,12 @@ bool cSVDRPClientHandler::TriggerFetchingTimers(const char *ServerName)
      return true;
      }
   return false;
+}
+
+void cSVDRPClientHandler::TriggerPollingRecordings(void)
+{
+  cMutexLock MutexLock(&mutex);
+  pollRecordings = true;
 }
 
 bool cSVDRPClientHandler::GetRecordingId(const char *ServerName, const char *Name, const char *Path, int &Id)
@@ -1047,11 +1065,14 @@ const char *HelpPages[] = {
   "    If 'help' is followed by a command, the detailed help for that command is\n"
   "    given. The keyword 'main' initiates a call to the main menu function of the\n"
   "    given plugin.\n",
-  "POLL <name> timers\n"
+  "POLL <name> timers | recordings\n"
   "    Used by peer-to-peer connections between VDRs to inform other machines\n"
   "    about changes to timers. The receiving VDR shall use LSTT to query the\n"
   "    remote machine with the given name about its timers and update its list\n"
-  "    of timers accordingly.\n",
+  "    of timers accordingly.\n"
+  "    With 'recordings' the remote machine informs the receiving VDR that it\n"
+  "    has started or canceled cutting a recording in the video directory they\n"
+  "    share. The receiving VDR shall check its recordings for being cut.\n",
   "PRIM [ <number> ]\n"
   "    Make the device with the given number the primary device.\n"
   "    Without option it returns the currently active primary device in the same\n"
@@ -2526,6 +2547,10 @@ void cSVDRPServer::CmdPOLL(const char *Option)
               Reply(250, "OK"); // must send reply before calling TriggerFetchingTimers() to avoid a deadlock if two clients send each other POLL commands at the same time
               SVDRPClientHandler->TriggerFetchingTimers(RemoteName);
               }
+           else if (strcasecmp(ListName, "recordings") == 0) {
+              Reply(250, "OK");
+              cRecordings::CheckRemoteCuts();
+              }
            else
               Reply(501, "Unknown list name: \"%s\"", ListName);
            }
@@ -2977,4 +3002,11 @@ bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id)
         return SVDRPClientHandler->GetRecordingId(ServerName, Recording.Name(), FileName + l + 1, Id);
      }
   return false;
+}
+
+void PollSVDRPRecordings(void)
+{
+  cMutexLock MutexLock(&SVDRPHandlerMutex);
+  if (SVDRPClientHandler)
+     SVDRPClientHandler->TriggerPollingRecordings();
 }

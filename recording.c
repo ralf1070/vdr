@@ -1590,16 +1590,98 @@ static void ClrCuttingIndicator(const char *Directory)
      }
 }
 
+static bool RemoteCutIndicated(const char *Directory)
+{
+  cString HostName = GetCuttingIndicator(Directory);
+  return *HostName && strcmp(HostName, Setup.SVDRPHostName) != 0;
+}
+
 bool cRecording::CheckRemoteCut(void)
 {
-  cString HostName = GetCuttingIndicator(FileName());
-  bool RemoteCut = *HostName && strcmp(HostName, Setup.SVDRPHostName) != 0;
+  bool RemoteCut = RemoteCutIndicated(FileName());
   if (RemoteCut != remoteCut) {
      remoteCut = RemoteCut;
      return true;
      }
   return false;
 }
+
+// --- cRemoteCutCheckerThread -----------------------------------------------
+
+class cRemoteCutCheckerThread : public cThread {
+private:
+  cMutex mutex;
+  bool again;
+  bool checking;
+  void Check(void);
+protected:
+  virtual void Action(void) override;
+public:
+  cRemoteCutCheckerThread(void);
+  void Trigger(void);
+  };
+
+cRemoteCutCheckerThread::cRemoteCutCheckerThread(void)
+:cThread("remote cut checker", true)
+{
+  again = false;
+  checking = false;
+}
+
+void cRemoteCutCheckerThread::Trigger(void)
+{
+  cMutexLock MutexLock(&mutex);
+  again = true;
+  if (!checking) {
+     checking = true;
+     Start();
+     }
+}
+
+void cRemoteCutCheckerThread::Check(void)
+{
+  // Get the file names without keeping the list locked during file access:
+  cStringList FileNames;
+  cStringList RemoteCuts;
+  {
+    LOCK_RECORDINGS_READ;
+    for (const cRecording *Recording = Recordings->First(); Recording; Recording = Recordings->Next(Recording)) {
+        FileNames.Append(strdup(Recording->FileName()));
+        if ((Recording->IsInUse() & ruRemote) != 0)
+           RemoteCuts.Append(strdup(Recording->FileName()));
+        }
+  }
+  cStringList Changed;
+  for (int i = 0; i < FileNames.Size() && Running(); i++) {
+      if (RemoteCutIndicated(FileNames[i]) != (RemoteCuts.Find(FileNames[i]) >= 0))
+         Changed.Append(strdup(FileNames[i]));
+      }
+  if (Changed.Size()) {
+     LOCK_RECORDINGS_WRITE;
+     for (int i = 0; i < Changed.Size(); i++) {
+         if (cRecording *Recording = Recordings->GetByName(Changed[i]))
+            Recording->CheckRemoteCut();
+         }
+     }
+  dsyslog("checked %d recordings for remote cuts, %d changed", FileNames.Size(), Changed.Size());
+}
+
+void cRemoteCutCheckerThread::Action(void)
+{
+  for (;;) {
+      {
+        cMutexLock MutexLock(&mutex);
+        if (!again) {
+           checking = false;
+           break;
+           }
+        again = false;
+      }
+      Check();
+      }
+}
+
+static cRemoteCutCheckerThread RemoteCutCheckerThread;
 
 void cRecording::ResetResume(void) const
 {
@@ -1841,6 +1923,11 @@ bool cRecordings::NeedsUpdate(void)
   if (lastModified > time(NULL))
      return false; // somebody's clock isn't running correctly
   return lastUpdate < lastModified;
+}
+
+void cRecordings::CheckRemoteCuts(void)
+{
+  RemoteCutCheckerThread.Trigger();
 }
 
 void cRecordings::Update(bool Wait)
@@ -2264,6 +2351,7 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
            Recordings->Del(Recording);
            }
         SetCuttingIndicator(FileNameSrc(), true);
+        PollSVDRPRecordings();
         cutter = new cCutter(FileNameSrc());
         cutter->Start();
         Recordings->AddByName(FileNameDst(), false);
@@ -2303,6 +2391,7 @@ void cRecordingsHandlerEntry::Cleanup(cRecordings *Recordings)
            delete cutter;
            cutter = NULL;
            SetCuttingIndicator(fileNameSrc, false);
+           PollSVDRPRecordings();
            }
         if (cRecording *Recording = Recordings->GetByName(fileNameDst)) {
            cVideoDirectory::RemoveVideoFile(Recording->FileName());

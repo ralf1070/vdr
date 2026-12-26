@@ -44,6 +44,11 @@ bool ExecSVDRPCommand(const char *ServerName, const char *Command, cStringList *
      ///< the command is actually executed.
 void BroadcastSVDRPCommand(const char *Command);
      ///< Sends the given SVDRP Command string to all remote VDRs.
+void PollSVDRPRecordings(void);
+     ///< Makes the SVDRP client handler send "POLL <name> RECORDINGS" to all remote
+     ///< VDRs, so that they check their recordings for being cut by this VDR.
+     ///< The command is sent asynchronously, so this function can be called while
+     ///< holding a lock on the list of recordings.
 bool GetSVDRPRecordingId(const char *ServerName, const char *FileName, int &Id);
      ///< Gets the id under which the remote VDR identified by ServerName lists
      ///< the recording with the given (local) FileName, and stores it in Id.
