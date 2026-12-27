@@ -1964,8 +1964,12 @@ void cRecordings::Update(bool Wait)
 {
   if (!videoDirectoryScannerThread)
      videoDirectoryScannerThread = new cVideoDirectoryScannerThread(&recordings, &deletedRecordings);
-  lastUpdate = time(NULL); // doing this first to make sure we don't miss anything
-  videoDirectoryScannerThread->Start();
+  if (videoDirectoryScannerThread->Active())
+     lastUpdate = 0; // makes sure there will be another update after the current one
+  else {
+     lastUpdate = time(NULL); // doing this first to make sure we don't miss anything
+     videoDirectoryScannerThread->Start();
+     }
   if (Wait) {
      while (videoDirectoryScannerThread->Active())
            cCondWait::SleepMs(100);
