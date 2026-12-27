@@ -1260,10 +1260,8 @@ int main(int argc, char *argv[])
           TimersStateKey.Remove(TimersModified);
         }
         // Recordings:
-        if (!Menu) {
-           if (cRecordings::NeedsUpdate())
-              cRecordings::Update();
-           }
+        if (cRecordings::NeedsUpdate())
+           cRecordings::Update();
         // CAM control:
         if (!Menu && !cOsd::IsOpen())
            Menu = CamControl();
