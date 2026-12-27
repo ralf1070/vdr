@@ -298,6 +298,8 @@ public:
        ///< Triggers an update of the list of recordings, which will run
        ///< as a separate thread if Wait is false. If Wait is true, the
        ///< function returns only after the update has completed.
+       ///< If an update is already in progress, another one will be
+       ///< triggered after it has completed.
   static void TouchUpdate(void);
        ///< Touches the '.update' file in the video directory, so that other
        ///< instances of VDR that access the same video directory can be triggered
