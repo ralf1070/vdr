@@ -706,10 +706,8 @@ void cSVDRPClientHandler::ProcessConnections(void)
   else if (StateKeySVDRPRemoteTimersPoll.TimedOut())
      return; // try again next time
   cString PollRecordingsCmd;
-  if (pollRecordings) {
+  if (pollRecordings)
      PollRecordingsCmd = cString::sprintf("POLL %s RECORDINGS", Setup.SVDRPHostName);
-     pollRecordings = false;
-     }
   for (int i = 0; i < clientConnections.Size(); i++) {
       cSVDRPClient *Client = clientConnections[i];
       if (Client->Process()) {
@@ -733,7 +731,9 @@ void cSVDRPClientHandler::ProcessConnections(void)
                esyslog("ERROR: can't send '%s' to '%s'", *PollTimersCmd, Client->ServerName());
             }
          if (*PollRecordingsCmd) {
-            if (!Client->Execute(PollRecordingsCmd))
+            if (Client->Execute(PollRecordingsCmd))
+               pollRecordings = false; // keeps polling until there is a peer to poll
+            else
                esyslog("ERROR: can't send '%s' to '%s'", *PollRecordingsCmd, Client->ServerName());
             }
          }
@@ -2934,6 +2934,7 @@ void cSVDRPServerHandler::Action(void)
 // --- SVDRP Handler ---------------------------------------------------------
 
 static cMutex SVDRPHandlerMutex;
+static bool SVDRPPollRecordings = false;
 
 void StartSVDRPHandler(void)
 {
@@ -2946,6 +2947,10 @@ void StartSVDRPHandler(void)
         }
      if (Setup.SVDRPPeering && SVDRPUdpPort && !SVDRPClientHandler) {
         SVDRPClientHandler = new cSVDRPClientHandler(SVDRPTcpPort, SVDRPUdpPort);
+        if (SVDRPPollRecordings) {
+           SVDRPClientHandler->TriggerPollingRecordings();
+           SVDRPPollRecordings = false;
+           }
         SVDRPClientHandler->Start();
         }
      }
@@ -3010,4 +3015,6 @@ void PollSVDRPRecordings(void)
   cMutexLock MutexLock(&SVDRPHandlerMutex);
   if (SVDRPClientHandler)
      SVDRPClientHandler->TriggerPollingRecordings();
+  else
+     SVDRPPollRecordings = true; // the recordings may be scanned before the SVDRP handler is started
 }

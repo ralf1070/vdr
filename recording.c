@@ -1586,6 +1586,7 @@ static void ClrCuttingIndicator(const char *Directory)
   if (*HostName && strcmp(HostName, Setup.SVDRPHostName) == 0 && !RecordingsHandler.GetUsage(Directory)) {
      dsyslog("found stale cutting indicator in %s", Directory);
      SetCuttingIndicator(Directory, false);
+     PollSVDRPRecordings(); // other VDRs may still show this recording as being cut
      }
 }
 
