@@ -194,6 +194,11 @@ public:
   int NumFrames(void) const;
        ///< Returns the number of frames in this recording.
        ///< If the number of frames is unknown, -1 will be returned.
+  bool IsStillRecording(void) const;
+       ///< Returns true if this recording is still being recorded (or written by
+       ///< some other process, like cutting), either by this VDR or by a different
+       ///< one that shares the video directory with this one. The number of frames
+       ///< of such a recording may still change.
   int NumFramesAfterEdit(void) const;
        ///< Returns the number of frames in the edited version of this recording.
        ///< If there are no editing marks, 0 will be returned.
