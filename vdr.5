@@ -891,8 +891,12 @@ Other VDRs that share the same video directory read this file when they scan
 the video directory, and show the recording as being cut. If they are connected
 through SVDRP, the cutting VDR sends them \fBPOLL\fR \fIname\fR \fBRECORDINGS\fR
 when it starts, finishes or cancels cutting, upon which they check this file in
-all recordings without scanning the whole video directory. This also works while
-a menu is open, when the file \fI.update\fR is not checked.
+all recordings without scanning the whole video directory, and add or remove
+the edited version accordingly. This also works while a menu is open, when
+the file \fI.update\fR is not checked.
+While the edited version is being written, its file \fI.timer\fR contains the
+timer id 0 on the cutting VDR, upon which the other VDRs show it as being
+written by that VDR.
 .SS EPG DATA
 The file \fIepg.data\fR contains the EPG data in an easily parsable format.
 The first character of each line defines what kind of data this line contains.
