@@ -3086,6 +3086,7 @@ private:
   char *name;
   int totalEntries, newEntries;
   int usage;
+  bool stillRecording;
 public:
   cMenuRecordingItem(const cRecording *Recording, int Level);
   ~cMenuRecordingItem();
@@ -3093,6 +3094,7 @@ public:
   const char *Name(void) const { return name; }
   int Level(void) const { return level; }
   int Usage(void) { return usage; }
+  bool NeedsRefresh(void) { return usage || stillRecording; }
   const cRecording *Recording(void) const { return recording; }
   bool IsDirectory(void) const { return name != NULL; }
   void SetRecording(const cRecording *Recording) { recording = Recording; }
@@ -3107,11 +3109,13 @@ cMenuRecordingItem::cMenuRecordingItem(const cRecording *Recording, int Level)
   name = NULL;
   totalEntries = newEntries = 0;
   usage = ruNone;
+  stillRecording = false;
   SetText(Recording->Title('\t', true, Level));
   if (*Text() == '\t') // this is a folder
      name = strdup(Text() + 2); // 'Text() + 2' to skip the two '\t'
   else { // this is an actual recording
      usage = Recording->IsInUse();
+     stillRecording = Recording->IsStillRecording();
      if ((usage & ruDst) != 0 && (usage & (ruMove | ruCopy)) != 0)
         SetSelectable(false);
      }
@@ -3258,7 +3262,7 @@ void cMenuRecordings::Set(bool Refresh)
                    }
                }
             if (*Item->Text() && !LastDir) {
-               autoRefresh |= Item->Usage();
+               autoRefresh |= Item->NeedsRefresh();
                if (Setup.RecSortingDirection == rsdDescending && RecordingsSortMode == rsmTime) {
                   if (!Setup.RecordingDirs)
                      Ins(Item, false, First());
@@ -3308,7 +3312,7 @@ void cMenuRecordings::Set(bool Refresh)
          int Index = VisibleItem(Item->Index());
          if (Index >= 0) {
             cMenuRecordingItem *ri = (cMenuRecordingItem *)Item;
-            if (!ri->IsDirectory() && ri->Usage())
+            if (!ri->IsDirectory() && ri->NeedsRefresh())
                ri->Update(DisplayMenu(), Index, Item->Index() == current);
             }
          }

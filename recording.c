@@ -1566,6 +1566,11 @@ int cRecording::NumFrames(void) const
   return numFrames;
 }
 
+bool cRecording::IsStillRecording(void) const
+{
+  return numFrames < 0 && StillRecording(FileName());
+}
+
 int cRecording::NumFramesAfterEdit(void) const
 {
   int IndexLength = cIndexFile::GetLength(fileName, isPesRecording);
