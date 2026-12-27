@@ -147,7 +147,7 @@ private:
   int instanceId;
   bool isPesRecording;
   mutable int isOnVideoDirectoryFileSystem; // -1 = unknown, 0 = no, 1 = yes
-  bool remoteCut;
+  int remoteUsage;
   cRecordingInfo *info;
   cRecording(const cRecording&); // can't copy cRecording
   cRecording &operator=(const cRecording &); // can't assign cRecording
@@ -269,10 +269,13 @@ public:
        ///< A recording may be in use for several reasons (like being recorded and replayed,
        ///< as in time-shift).
        ///< A recording that is being cut by a different VDR, which shares the video
-       ///< directory with this one, returns ruCut, ruSrc and ruRemote.
+       ///< directory with this one, returns ruCut, ruSrc and ruRemote. The edited
+       ///< version of such a recording returns ruCut, ruDst and ruRemote.
   bool CheckRemoteCut(void);
        ///< Checks whether this recording is currently being cut by a different VDR,
-       ///< as indicated by the file ".cutting" in the recording's directory.
+       ///< as indicated by the file ".cutting" in the recording's directory, or
+       ///< whether it is the edited version of such a recording, as indicated by
+       ///< the file ".timer" with a timer id of 0 on a different VDR.
        ///< This is done when the video directory is scanned, so that IsInUse()
        ///< doesn't need to access the file system.
        ///< Returns true if the result differs from that of the previous check.
@@ -318,7 +321,9 @@ public:
        ///< a different VDR (see cRecording::CheckRemoteCut()), which will run as a
        ///< separate thread. This is less expensive than a full Update() and is done
        ///< when a remote VDR announces that it has started, finished or canceled
-       ///< cutting.
+       ///< cutting. If a remote cut has started or ended and the edited version
+       ///< exists, it is (re)added to the list of recordings, otherwise it is
+       ///< removed from the list.
   void ResetResume(const char *ResumeFileName = NULL);
   void ClearSortNames(void);
   const cRecording *GetById(int Id) const;

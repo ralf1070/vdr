@@ -940,7 +940,7 @@ cRecording::cRecording(cTimer *Timer, const cEvent *Event)
   instanceId = InstanceId;
   isPesRecording = false;
   isOnVideoDirectoryFileSystem = -1; // unknown
-  remoteCut = false;
+  remoteUsage = ruNone;
   numFrames = -1;
   deleted = 0;
   // set up the actual name:
@@ -990,7 +990,7 @@ cRecording::cRecording(const char *FileName)
   instanceId = -1;
   isPesRecording = false;
   isOnVideoDirectoryFileSystem = -1; // unknown
-  remoteCut = false;
+  remoteUsage = ruNone;
   numFrames = -1;
   deleted = 0;
   titleBuffer = NULL;
@@ -1538,8 +1538,7 @@ int cRecording::IsInUse(void) const
   if (cReplayControl::NowReplaying() && strcmp(cReplayControl::NowReplaying(), FileName()) == 0)
      Use |= ruReplay;
   Use |= RecordingsHandler.GetUsage(FileName());
-  if (remoteCut)
-     Use |= ruCut | ruSrc | ruRemote;
+  Use |= remoteUsage;
   return Use;
 }
 
@@ -1596,11 +1595,21 @@ static bool RemoteCutIndicated(const char *Directory)
   return *HostName && strcmp(HostName, Setup.SVDRPHostName) != 0;
 }
 
+static bool RemoteCutDestination(const char *Directory)
+{
+  cString TimerId = GetRecordingTimerId(Directory);
+  return *TimerId && startswith(TimerId, "0@") && strcmp(*TimerId + 2, Setup.SVDRPHostName) != 0;
+}
+
 bool cRecording::CheckRemoteCut(void)
 {
-  bool RemoteCut = RemoteCutIndicated(FileName());
-  if (RemoteCut != remoteCut) {
-     remoteCut = RemoteCut;
+  int RemoteUsage = ruNone;
+  if (RemoteCutIndicated(FileName()))
+     RemoteUsage = ruCut | ruSrc | ruRemote;
+  else if (IsEdited() && RemoteCutDestination(FileName()))
+     RemoteUsage = ruCut | ruDst | ruRemote;
+  if (RemoteUsage != remoteUsage) {
+     remoteUsage = RemoteUsage;
      return true;
      }
   return false;
@@ -1647,20 +1656,35 @@ void cRemoteCutCheckerThread::Check(void)
     LOCK_RECORDINGS_READ;
     for (const cRecording *Recording = Recordings->First(); Recording; Recording = Recordings->Next(Recording)) {
         FileNames.Append(strdup(Recording->FileName()));
-        if ((Recording->IsInUse() & ruRemote) != 0)
+        if ((Recording->IsInUse() & (ruSrc | ruRemote)) == (ruSrc | ruRemote))
            RemoteCuts.Append(strdup(Recording->FileName()));
         }
   }
   cStringList Changed;
+  cStringList Edited;
   for (int i = 0; i < FileNames.Size() && Running(); i++) {
-      if (RemoteCutIndicated(FileNames[i]) != (RemoteCuts.Find(FileNames[i]) >= 0))
+      if (RemoteCutIndicated(FileNames[i]) != (RemoteCuts.Find(FileNames[i]) >= 0)) {
          Changed.Append(strdup(FileNames[i]));
+         cString EditedFileName = cCutter::EditedFileName(FileNames[i]);
+         Edited.Append(strdup(*EditedFileName ? *EditedFileName : ""));
+         }
       }
   if (Changed.Size()) {
      LOCK_RECORDINGS_WRITE;
      for (int i = 0; i < Changed.Size(); i++) {
          if (cRecording *Recording = Recordings->GetByName(Changed[i]))
             Recording->CheckRemoteCut();
+         if (*Edited[i]) {
+            // the edited version has been created or removed by the remote cut:
+            if (cRecording *Recording = Recordings->GetByName(Edited[i]))
+               Recordings->Del(Recording);
+            if (access(Edited[i], F_OK) == 0) {
+               dsyslog("adding edited recording %s", Edited[i]);
+               cRecording *Recording = new cRecording(Edited[i]);
+               Recording->CheckRemoteCut();
+               Recordings->Add(Recording);
+               }
+            }
          }
      }
   dsyslog("checked %d recordings for remote cuts, %d changed", FileNames.Size(), Changed.Size());
@@ -2335,7 +2359,8 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
      delete cutter;
      cutter = NULL;
      SetCuttingIndicator(FileNameSrc(), false);
-     PollSVDRPRecordings();
+     if (!error)
+        PollSVDRPRecordings(); // in case of an error this is done in Cleanup()
      }
   else if (copier) {
      if (copier->Active())
@@ -2352,10 +2377,10 @@ bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
            Recordings->Del(Recording);
            }
         SetCuttingIndicator(FileNameSrc(), true);
-        PollSVDRPRecordings();
         cutter = new cCutter(FileNameSrc());
         cutter->Start();
         Recordings->AddByName(FileNameDst(), false);
+        PollSVDRPRecordings();
         }
      else if ((Usage() & (ruMove | ruCopy)) != 0) {
         cRecordingUserCommand::InvokeCommand(RUC_COPYINGRECORDING, FileNameDst(), FileNameSrc());
@@ -2392,13 +2417,13 @@ void cRecordingsHandlerEntry::Cleanup(cRecordings *Recordings)
            delete cutter;
            cutter = NULL;
            SetCuttingIndicator(fileNameSrc, false);
-           PollSVDRPRecordings();
            }
         if (cRecording *Recording = Recordings->GetByName(fileNameDst)) {
            cVideoDirectory::RemoveVideoFile(Recording->FileName());
            Recordings->Del(Recording);
            Recordings->SetModified();
            }
+        PollSVDRPRecordings();
         }
      }
   if ((usage & (ruMove | ruCopy)) // this was a move/copy operation...
