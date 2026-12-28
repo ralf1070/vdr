@@ -210,6 +210,47 @@ public:
       ///< Returns true if the given Recording shall be displayed in the Recordings menu.
   };
 
+#define osUserRecRenamed osUser1
+#define osUserRecMoved   osUser2
+#define osUserRecRemoved osUser3
+#define osUserRecEmpty   osUser4
+
+class cMenuRecordingEdit : public cOsdMenu {
+private:
+  const cRecording *recording;
+  cString originalFileName;
+  cStateKey recordingsStateKey;
+  char folder[PATH_MAX];
+  char name[NAME_MAX];
+  int priority;
+  int lifetime;
+  int parentalRating;
+  cMenuEditStrItem *folderItem;
+  cMenuEditStrItem *nameItem;
+  const char *buttonFolder;
+  const char *buttonAction;
+  const char *buttonDeleteMarks;
+  const char *actionCancel;
+  const char *doCut;
+  int recordingIsInUse;
+  void Set(void);
+  void SetHelpKeys(void);
+  bool RefreshRecording(void);
+  eOSState SetFolder(void);
+  eOSState Folder(void);
+  eOSState Action(void);
+  eOSState RemoveName(void);
+  eOSState DeleteMarks(void);
+  eOSState ApplyChanges(void);
+public:
+  cMenuRecordingEdit(const cRecording *Recording);
+      ///< Lets the user change folder, name, priority, lifetime and parental
+      ///< rating of the given Recording, and cut it or delete its editing marks.
+      ///< When the changes have been applied, ProcessKey() returns
+      ///< osUserRecRenamed, or osUserRecMoved if the folder has changed.
+  virtual eOSState ProcessKey(eKeys Key) override;
+  };
+
 class cMenuRecordingItem;
 
 class cMenuRecordings : public cOsdMenu {

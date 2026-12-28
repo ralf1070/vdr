@@ -2578,11 +2578,6 @@ bool CamMenuActive(void)
 
 // --- cMenuPathEdit ---------------------------------------------------------
 
-#define osUserRecRenamed osUser1
-#define osUserRecMoved   osUser2
-#define osUserRecRemoved osUser3
-#define osUserRecEmpty   osUser4
-
 class cMenuPathEdit : public cOsdMenu {
 private:
   cString path;
@@ -2720,38 +2715,6 @@ eOSState cMenuPathEdit::ProcessKey(eKeys Key)
 }
 
 // --- cMenuRecordingEdit ----------------------------------------------------
-
-class cMenuRecordingEdit : public cOsdMenu {
-private:
-  const cRecording *recording;
-  cString originalFileName;
-  cStateKey recordingsStateKey;
-  char folder[PATH_MAX];
-  char name[NAME_MAX];
-  int priority;
-  int lifetime;
-  int parentalRating;
-  cMenuEditStrItem *folderItem;
-  cMenuEditStrItem *nameItem;
-  const char *buttonFolder;
-  const char *buttonAction;
-  const char *buttonDeleteMarks;
-  const char *actionCancel;
-  const char *doCut;
-  int recordingIsInUse;
-  void Set(void);
-  void SetHelpKeys(void);
-  bool RefreshRecording(void);
-  eOSState SetFolder(void);
-  eOSState Folder(void);
-  eOSState Action(void);
-  eOSState RemoveName(void);
-  eOSState DeleteMarks(void);
-  eOSState ApplyChanges(void);
-public:
-  cMenuRecordingEdit(const cRecording *Recording);
-  virtual eOSState ProcessKey(eKeys Key) override;
-  };
 
 cMenuRecordingEdit::cMenuRecordingEdit(const cRecording *Recording)
 :cOsdMenu(tr("Edit recording"), 15)
