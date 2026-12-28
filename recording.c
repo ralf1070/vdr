@@ -3511,6 +3511,7 @@ bool GenerateIndex(const char *FileName)
            cIndexFileGenerator *IndexFileGenerator = new cIndexFileGenerator(FileName);
            while (IndexFileGenerator->Active())
                  cCondWait::SleepMs(INDEXFILECHECKINTERVAL);
+           delete IndexFileGenerator;
            if (access(IndexFileName, R_OK) == 0)
               return true;
            else
