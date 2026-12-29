@@ -1059,6 +1059,28 @@ if no plugin handled it.
 To send a message to all plugins, a plugin can call the function
 <tt>cPluginManager::CallAllServices()</tt>. This function returns <tt>true</tt> if
 any plugin handled the request, or <tt>false</tt> if no plugin handled the request.
+<p>
+VDR itself requests the following services:
+<p>
+<b>RecordingInfoKey-v1.0</b> lets a plugin take over any of the color keys in the
+"Recording info" menu of a recording that has not been deleted. Whenever it sets the
+color buttons of that menu, VDR calls
+<tt>cPluginManager::CallFirstService("RecordingInfoKey-v1.0::Button", &amp;Data)</tt>
+once for each of the keys <tt>kRed</tt>, <tt>kGreen</tt>, <tt>kYellow</tt> and <tt>kBlue</tt>.
+A plugin that takes over the key sets <tt>text</tt> to the text of the button (VDR
+copies it; <tt>NULL</tt> shows no button) and returns <tt>true</tt>. When that key is
+pressed, VDR calls the plugin's <tt>Service("RecordingInfoKey-v1.0::Action", &amp;Data)</tt>.
+The plugin does what the key stands for and may set <tt>menu</tt> to a menu, which VDR
+then opens as a sub menu. Both are called from the main thread.
+
+<p><table><tr><td class="code"><pre>
+struct RecordingInfoKey_v1_0 {
+  const cRecording *recording; // the recording the menu shows
+  eKeys key;                   // kRed, kGreen, kYellow or kBlue
+  const char *text;            // the text of the button, set by the plugin
+  cOsdMenu *menu;              // the menu to open, set by the plugin
+  };
+</pre></td></tr></table><p>
 
 <hr><h2><a name="SVDRP commands">SVDRP commands</a></h2>
 
