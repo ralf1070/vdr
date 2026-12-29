@@ -2961,13 +2961,24 @@ eOSState cMenuRecordingEdit::ProcessKey(eKeys Key)
 
 // --- cMenuRecording --------------------------------------------------------
 
+// see PLUGINS.html, "Custom services":
+struct RecordingInfoKey_v1_0 {
+  const cRecording *recording;
+  eKeys key;
+  const char *text;
+  cOsdMenu *menu;
+  };
+
 class cMenuRecording : public cOsdMenu {
 private:
   const cRecording *recording;
   cString originalFileName;
   cStateKey recordingsStateKey;
   bool withButtons;
+  cPlugin *keyPlugins[4]; // the plugins that have taken over the color keys
+  cString keyTexts[4];
   bool RefreshRecording(void);
+  void SetHelpKeys(void);
 public:
   cMenuRecording(const cRecording *Recording, bool WithButtons = false);
   virtual void Display(void) override;
@@ -2983,11 +2994,12 @@ cMenuRecording::cMenuRecording(const cRecording *Recording, bool WithButtons)
   recording = Recording;
   originalFileName = recording->FileName();
   withButtons = WithButtons;
+  memset(keyPlugins, 0, sizeof(keyPlugins));
   if (withButtons) {
      if (recording->Deleted())
         SetHelp(tr("Button$Recordings"), tr("Button$Restore"), tr("Button$Permanently delete"));
      else
-        SetHelp(tr("Button$Play"), tr("Button$Rewind"), NULL, tr("Button$Edit"));
+        SetHelpKeys();
      }
   if (recording->Deleted()) {
      int t = recording->Deleted() + Setup.DeleteRetention * SECSINDAY - time(NULL);
@@ -3004,8 +3016,11 @@ cMenuRecording::cMenuRecording(const cRecording *Recording, bool WithButtons)
 bool cMenuRecording::RefreshRecording(void)
 {
   if (const cRecordings *Recordings = recording->Deleted() ? cRecordings::GetDeletedRecordingsRead(recordingsStateKey) : cRecordings::GetRecordingsRead(recordingsStateKey)) {
-     if ((recording = Recordings->GetByName(originalFileName)) != NULL)
+     if ((recording = Recordings->GetByName(originalFileName)) != NULL) {
+        if (withButtons && !recording->Deleted())
+           SetHelpKeys();
         Display();
+        }
      else {
         recordingsStateKey.Remove();
         Skins.QueueMessage(mtWarning, tr("Recording vanished!"));
@@ -3014,6 +3029,17 @@ bool cMenuRecording::RefreshRecording(void)
      recordingsStateKey.Remove();
      }
   return true;
+}
+
+void cMenuRecording::SetHelpKeys(void)
+{
+  const char *Texts[] = { tr("Button$Play"), tr("Button$Rewind"), NULL, tr("Button$Edit") };
+  for (int i = 0; i < 4; i++) {
+      RecordingInfoKey_v1_0 Data = { recording, eKeys(kRed + i), NULL, NULL };
+      keyPlugins[i] = cPluginManager::CallFirstService("RecordingInfoKey-v1.0::Button", &Data);
+      keyTexts[i] = keyPlugins[i] ? Data.text : Texts[i];
+      }
+  SetHelp(keyTexts[0], keyTexts[1], keyTexts[2], keyTexts[3]);
 }
 
 void cMenuRecording::Display(void)
@@ -3064,6 +3090,13 @@ eOSState cMenuRecording::ProcessKey(eKeys Key)
           }
         }
      else if (withButtons) {
+        if (Key >= kRed && Key <= kBlue && keyPlugins[Key - kRed]) {
+           RecordingInfoKey_v1_0 Data = { recording, Key, NULL, NULL };
+           keyPlugins[Key - kRed]->Service("RecordingInfoKey-v1.0::Action", &Data);
+           if (Data.menu)
+              return AddSubMenu(Data.menu);
+           return osContinue;
+           }
         switch (Key) {
           case kRed:    Key = kOk; // will play the recording, even if recording commands are defined
           case kGreen:  cRemote::Put(Key, true);
