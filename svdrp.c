@@ -1105,7 +1105,7 @@ private:
   int numChars;
   int length;
   char *cmdLine;
-  time_t lastActivity;
+  cTimeMs lastActivity;
   void Close(bool SendReply = false, bool Timeout = false);
   bool Send(const char *s);
   void Reply(int Code, const char *fmt, ...) __attribute__ ((format (printf, 3, 4)));
@@ -1165,7 +1165,7 @@ cSVDRPServer::cSVDRPServer(int Socket, const cIpAddress *ClientIpAddress)
   numChars = 0;
   length = BUFSIZ;
   cmdLine = MALLOC(char, length);
-  lastActivity = time(NULL);
+  lastActivity.Set();
   if (file.Open(Socket)) {
      time_t now = time(NULL);
      Reply(220, "%s SVDRP VideoDiskRecorder %s; %s; %s", Setup.SVDRPHostName, VDRVERSION, *TimeToString(now), cCharSetConv::SystemCharacterTable() ? cCharSetConv::SystemCharacterTable() : "UTF-8");
@@ -2755,14 +2755,14 @@ bool cSVDRPServer::Process(void)
                  cmdLine[numChars++] = c;
                  cmdLine[numChars] = 0;
                  }
-              lastActivity = time(NULL);
+              lastActivity.Set();
               }
            else if (r <= 0) {
               isyslog("SVDRP %s < %s lost connection to client", Setup.SVDRPHostName, *clientName);
               Close();
               }
            }
-     if (Setup.SVDRPTimeout && time(NULL) - lastActivity > Setup.SVDRPTimeout) {
+     if (Setup.SVDRPTimeout && lastActivity.Elapsed() / 1000 > (uint)Setup.SVDRPTimeout) {
         isyslog("SVDRP %s < %s timeout on connection", Setup.SVDRPHostName, *clientName);
         Close(true, true);
         }
