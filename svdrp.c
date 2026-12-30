@@ -730,7 +730,7 @@ void cSVDRPClientHandler::ProcessConnections(void)
             if (!Client->Execute(PollTimersCmd))
                esyslog("ERROR: can't send '%s' to '%s'", *PollTimersCmd, Client->ServerName());
             }
-         if (*PollRecordingsCmd) {
+         if (*PollRecordingsCmd && Client->Connected()) {
             if (Client->Execute(PollRecordingsCmd))
                pollRecordings = false; // keeps polling until there is a peer to poll
             else
