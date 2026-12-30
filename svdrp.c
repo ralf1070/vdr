@@ -640,7 +640,7 @@ cSVDRPClientHandler::~cSVDRPClientHandler()
 cSVDRPClient *cSVDRPClientHandler::GetClientForServer(const char *ServerName)
 {
   for (int i = 0; i < clientConnections.Size(); i++) {
-      if (strcmp(clientConnections[i]->ServerName(), ServerName) == 0)
+      if (clientConnections[i]->Connected() && strcmp(clientConnections[i]->ServerName(), ServerName) == 0)
          return clientConnections[i];
       }
   return NULL;
@@ -679,7 +679,7 @@ void cSVDRPClientHandler::ProcessConnections(void)
                   Client->SetFetchFlag(sffTimers); // try again next time
                }
             }
-         if (*PollTimersCmd) {
+         if (*PollTimersCmd && Client->Connected()) {
             if (!Client->Execute(PollTimersCmd))
                esyslog("ERROR: can't send '%s' to '%s'", *PollTimersCmd, Client->ServerName());
             }
