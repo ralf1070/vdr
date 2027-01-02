@@ -269,7 +269,8 @@ public:
        ///< A recording may be in use for several reasons (like being recorded and replayed,
        ///< as in time-shift).
        ///< A recording that is being cut by a different VDR, which shares the video
-       ///< directory with this one, returns ruCut, ruSrc and ruRemote. The edited
+       ///< directory with this one, returns ruCut, ruSrc and ruRemote, plus ruPending
+       ///< as long as that VDR has not yet started cutting it. The edited
        ///< version of such a recording returns ruCut, ruDst and ruRemote.
   bool CheckRemoteCut(void);
        ///< Checks whether this recording is currently being cut by a different VDR,
