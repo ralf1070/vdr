@@ -2376,6 +2376,20 @@ int cRecordingsHandler::GetUsage(const char *FileName)
   return ruNone;
 }
 
+static cString ExistingPath(const char *FileName)
+{
+  // the destination of an operation that has not yet started doesn't exist, but
+  // will be created in the closest of its parent directories that does:
+  char *s = strdup(FileName);
+  while (access(s, F_OK) != 0) {
+        char *p = strrchr(s, '/');
+        if (!p || p == s)
+           break;
+        *p = 0;
+        }
+  return cString(s, true);
+}
+
 int cRecordingsHandler::GetRequiredDiskSpaceMB(const char *FileName)
 {
   cMutexLock MutexLock(&mutex);
@@ -2384,11 +2398,11 @@ int cRecordingsHandler::GetRequiredDiskSpaceMB(const char *FileName)
       if ((r->Usage() & ruCanceled) != 0)
          continue;
       if ((r->Usage() & ruCut) != 0) {
-         if (!FileName || EntriesOnSameFileSystem(FileName, r->FileNameDst()))
+         if (!FileName || EntriesOnSameFileSystem(FileName, ExistingPath(r->FileNameDst())))
             RequiredDiskSpaceMB += FileSizeMBafterEdit(r->FileNameSrc());
          }
       else if ((r->Usage() & (ruMove | ruCopy)) != 0) {
-         if (!FileName || EntriesOnSameFileSystem(FileName, r->FileNameDst()))
+         if (!FileName || EntriesOnSameFileSystem(FileName, ExistingPath(r->FileNameDst())))
             RequiredDiskSpaceMB += DirSizeMB(r->FileNameSrc());
          }
       }
