@@ -1547,13 +1547,15 @@ static bool StillRecording(const char *Directory)
   return access(AddDirectory(Directory, TIMERRECFILE), F_OK) == 0;
 }
 
-static void SetCuttingIndicator(const char *Directory, bool On)
+static void SetCuttingIndicator(const char *Directory, bool On, bool Pending = false)
 {
   cString FileName = AddDirectory(Directory, CUTTINGFILE);
   if (On) {
      dsyslog("writing %s", *FileName);
      if (FILE *f = fopen(FileName, "w")) {
         fprintf(f, "%s\n", Setup.SVDRPHostName);
+        if (Pending)
+           fprintf(f, "pending\n");
         fclose(f);
         }
      else
@@ -1565,15 +1567,20 @@ static void SetCuttingIndicator(const char *Directory, bool On)
      }
 }
 
-static cString GetCuttingIndicator(const char *Directory)
+static cString GetCuttingIndicator(const char *Directory, bool *Pending = NULL)
 {
   cString FileName = AddDirectory(Directory, CUTTINGFILE);
   const char *HostName = NULL;
+  if (Pending)
+     *Pending = false;
   if (FILE *f = fopen(FileName, "r")) {
      char buf[HOST_NAME_MAX + 2]; // +2 for '\n' and '\0'
      if (fgets(buf, sizeof(buf), f)) {
         stripspace(buf);
         HostName = buf;
+        char s[16];
+        if (Pending && fgets(s, sizeof(s), f))
+           *Pending = strcmp(stripspace(s), "pending") == 0;
         }
      fclose(f);
      }
@@ -1590,9 +1597,9 @@ static void ClrCuttingIndicator(const char *Directory)
      }
 }
 
-static bool RemoteCutIndicated(const char *Directory)
+static bool RemoteCutIndicated(const char *Directory, bool *Pending = NULL)
 {
-  cString HostName = GetCuttingIndicator(Directory);
+  cString HostName = GetCuttingIndicator(Directory, Pending);
   return *HostName && strcmp(HostName, Setup.SVDRPHostName) != 0;
 }
 
@@ -1605,8 +1612,9 @@ static bool RemoteCutDestination(const char *Directory)
 bool cRecording::CheckRemoteCut(void)
 {
   int RemoteUsage = ruNone;
-  if (RemoteCutIndicated(FileName()))
-     RemoteUsage = ruCut | ruSrc | ruRemote;
+  bool Pending;
+  if (RemoteCutIndicated(FileName(), &Pending))
+     RemoteUsage = ruCut | ruSrc | ruRemote | (Pending ? ruPending : ruNone);
   else if (IsEdited() && RemoteCutDestination(FileName()))
      RemoteUsage = ruCut | ruDst | ruRemote;
   if (RemoteUsage != remoteUsage) {
@@ -1653,18 +1661,25 @@ void cRemoteCutCheckerThread::Check(void)
   // Get the file names without keeping the list locked during file access:
   cStringList FileNames;
   cStringList RemoteCuts;
+  cStringList PendingCuts;
   {
     LOCK_RECORDINGS_READ;
     for (const cRecording *Recording = Recordings->First(); Recording; Recording = Recordings->Next(Recording)) {
         FileNames.Append(strdup(Recording->FileName()));
-        if ((Recording->IsInUse() & (ruSrc | ruRemote)) == (ruSrc | ruRemote))
+        int Usage = Recording->IsInUse();
+        if ((Usage & (ruSrc | ruRemote)) == (ruSrc | ruRemote)) {
            RemoteCuts.Append(strdup(Recording->FileName()));
+           if ((Usage & ruPending) != 0)
+              PendingCuts.Append(strdup(Recording->FileName()));
+           }
         }
   }
   cStringList Changed;
   cStringList Edited;
   for (int i = 0; i < FileNames.Size() && Running(); i++) {
-      if (RemoteCutIndicated(FileNames[i]) != (RemoteCuts.Find(FileNames[i]) >= 0)) {
+      bool Pending;
+      bool Indicated = RemoteCutIndicated(FileNames[i], &Pending);
+      if (Indicated != (RemoteCuts.Find(FileNames[i]) >= 0) || (Indicated && Pending != (PendingCuts.Find(FileNames[i]) >= 0))) {
          Changed.Append(strdup(FileNames[i]));
          cString EditedFileName = cCutter::EditedFileName(FileNames[i]);
          Edited.Append(strdup(*EditedFileName ? *EditedFileName : ""));
@@ -2322,7 +2337,7 @@ public:
   ~cRecordingsHandlerEntry();
   int Usage(const char *FileName = NULL) const;
   bool Error(void) const { return error; }
-  void SetCanceled(void) { usage |= ruCanceled; }
+  void SetCanceled(void);
   const char *FileNameSrc(void) const { return fileNameSrc; }
   const char *FileNameDst(void) const { return fileNameDst; }
   bool Active(cRecordings *Recordings);
@@ -2355,6 +2370,16 @@ int cRecordingsHandlerEntry::Usage(const char *FileName) const
         u |= ruDst;
      }
   return u;
+}
+
+void cRecordingsHandlerEntry::SetCanceled(void)
+{
+  if ((usage & (ruCut | ruPending | ruCanceled)) == (ruCut | ruPending)) {
+     // a cut that had not yet started:
+     SetCuttingIndicator(fileNameSrc, false);
+     PollSVDRPRecordings();
+     }
+  usage |= ruCanceled;
 }
 
 bool cRecordingsHandlerEntry::Active(cRecordings *Recordings)
@@ -2557,6 +2582,10 @@ bool cRecordingsHandler::Add(int Usage, const char *FileNameSrc, const char *Fil
            if (!Get(FileNameSrc) && !Get(FileNameDst)) {
               Usage |= ruPending;
               operations.Add(new cRecordingsHandlerEntry(Usage, FileNameSrc, FileNameDst));
+              if ((Usage & ruCut) != 0) {
+                 SetCuttingIndicator(FileNameSrc, true, true);
+                 PollSVDRPRecordings();
+                 }
               finished = false;
               Start();
               state++;

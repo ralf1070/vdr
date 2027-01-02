@@ -886,13 +886,16 @@ This file is created when the timer starts recording, and is deleted when it end
 .SS CUTTING INDICATOR
 The file \fI.cutting\fR (if present in a recording directory) contains
 the name of the VDR that is currently cutting this recording. It is created
-when the cutting process starts, and is deleted when it ends. If VDR is
-stopped while cutting, the file remains and is deleted when this VDR starts
-again.
+when the recording is put into the cutting VDR's queue, and is deleted when
+cutting ends or is canceled. As long as cutting has not yet started, the file
+has a second line with the word \fBpending\fR.
+If VDR is stopped while cutting, the file remains and is deleted when this
+VDR starts again.
 Other VDRs that share the same video directory read this file when they scan
 the video directory, and show the recording as being cut. If they are connected
 through SVDRP, the cutting VDR sends them \fBPOLL\fR \fIname\fR \fBRECORDINGS\fR
-when it starts, finishes or cancels cutting, or has deleted such a remaining
+when it puts a recording into its queue, starts, finishes or cancels cutting,
+or has deleted such a remaining
 file, upon which they check this file in
 all recordings without scanning the whole video directory, and add or remove
 the edited version accordingly. This also works while a menu is open, when
